@@ -1,6 +1,4 @@
-import math
 import re
-from collections import Counter, defaultdict
 
 
 class ClassificadorNaiveBayes:
@@ -64,6 +62,9 @@ class ClassificadorNaiveBayes:
 
     def tokenizar(self, texto):
         return re.findall(r"\b\w+\b", texto.lower())
+
+    def listar_categorias(self):
+        return [*self.categorias, "Outros"]
 
     def classificar(self, texto):
 
