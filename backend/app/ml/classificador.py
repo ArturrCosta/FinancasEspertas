@@ -1,96 +1,127 @@
 import re
+import unicodedata
 
 
-class ClassificadorNaiveBayes:
+CATEGORIAS = ("Alimentação", "Transporte", "Lazer", "Educação", "Moradia")
 
-    def __init__(self):
-        self.categorias = {
-            "Alimentação": [
-                "mercado",
-                "supermercado",
-                "comida",
-                "lanche",
-                "restaurante",
-                "pizza",
-                "hamburguer",
-                "padaria",
-                "almoço",
-                "jantar"
-            ],
+ALIASES = {
+    "cursos": "curso",
+    "livros": "livro",
+    "restaurantes": "restaurante",
+    "supermercados": "supermercado",
+}
 
-            "Transporte": [
-                "uber",
-                "ônibus",
-                "onibus",
-                "gasolina",
-                "combustível",
-                "combustivel",
-                "táxi",
-                "taxi",
-                "passagem",
-                "estacionamento"
-            ],
+PALAVRAS = {
+    "Alimentação": {
+        "mercado": 2,
+        "supermercado": 2,
+        "comida": 2,
+        "lanche": 2,
+        "restaurante": 2,
+        "pizza": 2,
+        "hamburguer": 2,
+        "padaria": 2,
+        "almoco": 2,
+        "jantar": 2,
+    },
+    "Transporte": {
+        "uber": 2,
+        "onibus": 2,
+        "gasolina": 2,
+        "combustivel": 2,
+        "taxi": 2,
+        "passagem": 2,
+        "estacionamento": 2,
+        "posto": 2,
+        "abastecimento": 2,
+    },
+    "Lazer": {
+        "cinema": 2,
+        "jogo": 2,
+        "games": 2,
+        "show": 2,
+        "festa": 2,
+        "parque": 2,
+        "streaming": 2,
+        "netflix": 2,
+    },
+    "Educação": {
+        "curso": 2,
+        "livro": 2,
+        "escola": 2,
+        "faculdade": 2,
+        "apostila": 2,
+        "material": 1,
+    },
+    "Moradia": {
+        "aluguel": 2,
+        "luz": 2,
+        "agua": 2,
+        "internet": 2,
+        "energia": 2,
+    },
+}
 
-            "Lazer": [
-                "cinema",
-                "jogo",
-                "games",
-                "show",
-                "festa",
-                "parque",
-                "streaming"
-            ],
+EXPRESSOES = {
+    "Alimentação": {"pedido de comida": 3},
+    "Transporte": {"posto de gasolina": 3},
+    "Lazer": {
+        "assinatura netflix": 3,
+        "lancamento netflix": 3,
+    },
+    "Educação": {"material escolar": 3},
+    "Moradia": {
+        "material de construcao": 3,
+        "conta de agua": 3,
+        "conta de luz": 3,
+    },
+}
 
-            "Educação": [
-                "curso",
-                "livro",
-                "escola",
-                "faculdade",
-                "apostila",
-                "material"
-            ],
 
-            "Moradia": [
-                "aluguel",
-                "luz",
-                "água",
-                "agua",
-                "internet",
-                "energia"
-            ]
-        }
+def _sem_acentos(texto: str) -> str:
+    decomposicao = unicodedata.normalize("NFKD", texto)
+    return "".join(
+        caractere
+        for caractere in decomposicao
+        if not unicodedata.combining(caractere)
+    )
 
-    def tokenizar(self, texto):
-        return re.findall(r"\b\w+\b", texto.lower())
 
-    def listar_categorias(self):
-        return [*self.categorias, "Outros"]
+class ClassificadorPalavrasChave:
+    def tokenizar(self, texto: str) -> list[str]:
+        texto_normalizado = _sem_acentos(texto.casefold())
+        palavras = re.findall(r"\b\w+\b", texto_normalizado)
+        return [ALIASES.get(palavra, palavra) for palavra in palavras]
 
-    def classificar(self, texto):
+    def listar_categorias(self) -> list[str]:
+        return [*CATEGORIAS, "Outros"]
 
-        palavras = self.tokenizar(texto)
+    def classificar(self, texto: str) -> str:
+        tokens = self.tokenizar(texto)
+        palavras_unicas = set(tokens)
+        texto_normalizado = f" {' '.join(tokens)} "
+        pontuacoes = dict.fromkeys(CATEGORIAS, 0)
 
-        pontuacoes = {}
+        for categoria in CATEGORIAS:
+            for expressao, peso in EXPRESSOES.get(categoria, {}).items():
+                if f" {expressao} " in texto_normalizado:
+                    pontuacoes[categoria] += peso
 
-        for categoria, palavras_categoria in self.categorias.items():
+            for palavra, peso in PALAVRAS[categoria].items():
+                if palavra in palavras_unicas:
+                    pontuacoes[categoria] += peso
 
-            pontuacao = 0
+        maior_pontuacao = max(pontuacoes.values())
+        vencedoras = [
+            categoria
+            for categoria, pontuacao in pontuacoes.items()
+            if pontuacao == maior_pontuacao
+        ]
 
-            for palavra in palavras:
-                if palavra in palavras_categoria:
-                    pontuacao += 1
-
-            pontuacoes[categoria] = pontuacao
-
-        melhor_categoria = max(
-            pontuacoes,
-            key=pontuacoes.get
-        )
-
-        if pontuacoes[melhor_categoria] == 0:
+        if maior_pontuacao == 0 or len(vencedoras) != 1:
             return "Outros"
 
-        return melhor_categoria
+        return vencedoras[0]
 
 
-classificador = ClassificadorNaiveBayes()
+classificador = ClassificadorPalavrasChave()
